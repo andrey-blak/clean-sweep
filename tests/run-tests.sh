@@ -208,5 +208,35 @@ gone   "$T14/b/.claude/.cc-writes"          # mid (force) wins over bare empty
 exists "$T14/c/.cc-writes/x"                # bare empty: non-empty survives
 rm -rf "$T14"
 
+echo '=== T15: path-form exclude (literal, no wildcards) ==='
+T15=/tmp/sweep-t15; rm -rf "$T15"
+mkdir -p "$T15/repo/.git/objects/.claude" "$T15/repo/.git/refs/.claude" \
+         "$T15/repo/.claude" "$T15/objects/.claude" "$T15/notgit/objects/.claude" \
+         "$T15/b/repo/.git/objects/.claude" \
+         "$T15/build[1]/cache/.claude" "$T15/build1/cache/.claude"
+find "$T15" -type d -exec touch -d '2 days ago' {} +
+printf '[scan]\nroots = %s\nexclude = .git/objects, build[1]/cache\n[targets]\n.claude = empty\n' "$T15" > /tmp/sweep-t15.ini
+run -c /tmp/sweep-t15.ini
+exists "$T15/repo/.git/objects/.claude"     # path-form exclude honored
+exists "$T15/b/repo/.git/objects/.claude"   # suffix match at any depth
+gone   "$T15/repo/.git/refs/.claude"        # rest of .git still scanned
+gone   "$T15/repo/.claude"
+gone   "$T15/objects/.claude"               # unrelated objects/ still scanned
+gone   "$T15/notgit/objects/.claude"        # component boundary respected
+exists "$T15/build[1]/cache/.claude"        # glob chars treated literally
+gone   "$T15/build1/cache/.claude"          # build[1] does NOT match build1
+rm -rf "$T15"
+
+echo '=== T16: absolute exclude, expansion, trailing slash ==='
+T16=/tmp/sweep-t16; rm -rf "$T16"
+mkdir -p "$T16/a/.git/objects/.claude" "$T16/b/.git/objects/.claude" "$T16/c/.hermes"
+find "$T16" -type d -exec touch -d '2 days ago' {} +
+printf '[scan]\nroots = %s\nexclude = %s/a/.git/objects/, ${SWEEP_T16_UNSET:-%s/c}\n[targets]\n.claude = empty\n.hermes = empty\n' "$T16" "$T16" "$T16" > /tmp/sweep-t16.ini
+run -c /tmp/sweep-t16.ini
+exists "$T16/a/.git/objects/.claude"   # absolute pin + trailing slash stripped
+gone   "$T16/b/.git/objects/.claude"   # other location not excluded
+exists "$T16/c/.hermes"                # ${VAR:-default} expanded in exclude
+rm -rf "$T16"
+
 echo
 if (( fails )); then echo "RESULT: $fails FAILURE(S)"; exit 1; else echo 'RESULT: ALL TESTS PASSED'; fi

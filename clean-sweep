@@ -33,6 +33,14 @@ unquote() {
   printf '%s' "$s"
 }
 
+# Escape glob metacharacters so find -name/-path treat entry text literally.
+# Config entries are literal names/paths — no user-facing wildcards.
+glob_escape() {
+  local s=$1
+  s=${s//\\/\\\\}; s=${s//\*/\\*}; s=${s//\?/\\?}; s=${s//\[/\\[}
+  printf '%s' "$s"
+}
+
 # Expand ${VAR:-default}, ${VAR}, $VAR and leading ~ / ~user.
 # Single pass, left to right: substituted values are inserted verbatim and never re-scanned, so self-referential variables (A='${A}') cannot loop.
 # The :- default is expanded one bounded level (supports ${X:-$HOME/d}).
@@ -181,7 +189,23 @@ name_expr+=(\))
 exclude_expr=()
 if (( ${#EXCLUDE[@]} )); then
   exclude_expr=(\( -false)
-  for s in "${EXCLUDE[@]}"; do exclude_expr+=(-o -name "$s"); done
+  for s in "${EXCLUDE[@]}"; do
+    s=$(expand "$s")
+    while [[ $s == */ ]]; do s=${s%/}; done
+    if [[ -z $s ]]; then continue; fi
+    if [[ $s == / ]]; then echo "$NAME: refusing exclude: /" >&2; continue; fi
+    if [[ $s == /* ]]; then
+      # absolute: that exact location only (canonical, like roots/targets)
+      s=$(realpath -m -- "$s")
+      exclude_expr+=(-o -path "$(glob_escape "$s")")
+    elif [[ $s == */* ]]; then
+      # relative path: suffix match with component boundaries, any depth
+      exclude_expr+=(-o -path "*/$(glob_escape "$s")")
+    else
+      # bare name: matches that basename anywhere
+      exclude_expr+=(-o -name "$(glob_escape "$s")")
+    fi
+  done
   exclude_expr+=(\) -prune -o)
 fi
 

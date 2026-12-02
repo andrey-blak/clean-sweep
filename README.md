@@ -85,19 +85,22 @@ Cron misses runs while the machine is off/asleep; no journal — check the log f
 ## Config quick reference
 ```
 [scan]  
-        roots (comma list, all scanned; quote entries containing commas;
-        $HOME, ${VAR:-default}, ~ and ~user expanded; roots canonicalized,
-        symlinked roots work, duplicates deduped, / refused),
-        exclude (never descend), 
-        min_age_hours (default 24, max 876000), 
-        dry_run (default false; CLI -n/--dry-run wins)
+  roots (comma list, all scanned; quote entries containing commas;
+  $HOME, ${VAR:-default}, ~ and ~user expanded; roots canonicalized,
+  symlinked roots work, duplicates deduped, / refused),
+  exclude (never descend; literal names/paths, no wildcards:
+    bare name anywhere,
+    relative path = suffix match (.git/objects),
+    absolute path = exact location; tokens expanded),
+  min_age_hours (default 24, max 876000),
+  dry_run (default false; CLI -n/--dry-run wins)
 [targets]  
-        key = name | relative/path | absolute path; 
-        value = mode[, age_hours]
-        mode: empty (recursively-empty only) | force (with contents — use for scratch only)
-        bare name matches anywhere; relative path = suffix match (.claude/.cc-writes only inside .claude); absolute = exact location;
-        most specific match wins. 
-        Quote keys with edge spaces: " foo " = empty
+  key = name | relative/path | absolute path;
+  value = mode[, age_hours]
+  mode: empty (recursively-empty only) | force (with contents — use for scratch only)
+  bare name matches anywhere; relative path = suffix match (.claude/.cc-writes only inside .claude); absolute = exact location;
+  most specific match wins.
+  Quote keys with edge spaces: " foo " = empty
 ```
 
 ## Behavior & safety
@@ -108,3 +111,4 @@ Cron misses runs while the machine is off/asleep; no journal — check the log f
 - Dry-run simulates cascading deletion: a parent is previewed when all its entries would be removed. Preview matches what a real run would delete.
 - Scan errors are not hidden: inaccessible directories or failed scans are logged per root, other roots still get cleaned, and the run exits 1.
 - Age guard uses scan-time mtimes; dirs with future mtimes are always skipped.
+- `exclude` entries are literal — `*`, `?`, `[` in names are escaped internally, never treated as wildcards. Path forms prune only the matching subtree: `.git/objects` leaves the rest of `.git` and unrelated `objects/` scanned.
